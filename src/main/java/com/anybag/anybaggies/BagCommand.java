@@ -10,21 +10,21 @@ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 
 import java.util.concurrent.CompletableFuture;
 
 public class BagCommand {
 
-    /**
-     * Registers the /bag command.
-     * Usage:
-     *   /bag <item_id>           - gives a baggie with 1 of that item
-     *   /bag <item_id> <count>   - gives a baggie with <count> of that item
-     */
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(
             Commands.literal("bag")
@@ -100,42 +100,46 @@ public class BagCommand {
             return 0;
         }
 
-        // ── 3. Build the /give command string and execute it ───────────────
-        //
-        // This perfectly replicates what you were doing manually:
-        // /give player addictives:baggie[addictives:baggiecontent=[{item:{id:"minecraft:apple",count:1},slot:0}]] 1
-        //
-        // count here is the count of items INSIDE the bag, the bag itself is always 1
+        // ── 3. Build the ItemStack directly ────────────────────────────────
+        Item baggieItem = BuiltInRegistries.ITEM.get(baggieRl);
+        ItemStack baggie = new ItemStack(baggieItem, 1);
+
+        // Build the baggiecontent NBT structure
+        // [{item:{id:"minecraft:apple",count:1},slot:0}]
+        CompoundTag itemCompound = new CompoundTag();
+        itemCompound.putString("id", itemName);
+        itemCompound.putInt("count", count);
+
+        CompoundTag slotCompound = new CompoundTag();
+        slotCompound.put("item", itemCompound);
+        slotCompound.putInt("slot", 0);
+
+        ListTag contentList = new ListTag();
+        contentList.add(slotCompound);
+
+        CompoundTag fullTag = new CompoundTag();
+        fullTag.put("addictives:baggiecontent", contentList);
+
+        baggie.set(DataComponents.CUSTOM_DATA, CustomData.of(fullTag));
+
+        // ── 4. Hand the baggie to the player ──────────────────────────────
         String playerName = player.getName().getString();
-        String giveCommand = String.format(
-            "give %s addictives:baggie[addictives:baggiecontent=[{item:{id:\"%s\",count:%d},slot:0}]] 1",
-            playerName,
-            itemName,
-            count
-        );
 
-        AnyBaggies.LOGGER.info("AnyBaggies executing: /{}", giveCommand);
-
-        // Run it with operator level permissions (4 = op level)
-        // silentOutput = true so the vanilla give message doesn't also appear
-        int result = source.getServer()
-            .getCommands()
-            .getDispatcher()
-            .execute(giveCommand, source.getServer().createCommandSourceStack());
-
-        if (result > 0) {
+        boolean inserted = player.getInventory().add(baggie);
+        if (!inserted) {
+            player.drop(baggie, false);
+            source.sendSuccess(() -> Component.literal(
+                "§aInventory full - dropped a baggie containing §e" +
+                count + "x " + itemName + " §anear you."
+            ), false);
+        } else {
             source.sendSuccess(() -> Component.literal(
                 "§aGiven a baggie containing §e" +
                 count + "x " + itemName + " §ato §e" +
                 playerName + "§a."
-            ), false);
-        } else {
-            source.sendFailure(Component.literal(
-                "§cSomething went wrong giving the baggie. " +
-                "Check that Addictives mod is installed correctly."
-            ));
+            ), true);
         }
 
-        return result;
+        return 1;
     }
 }
