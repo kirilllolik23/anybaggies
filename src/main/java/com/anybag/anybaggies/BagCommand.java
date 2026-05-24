@@ -7,7 +7,8 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.commands.arguments.item.ItemArgument;
+import net.minecraft.commands.arguments.item.ItemInput;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -19,17 +20,21 @@ public class BagCommand {
         dispatcher.register(
             Commands.literal("bag")
                 .then(
-                    Commands.argument("item", ResourceLocationArgument.id())
+                    Commands.argument("item", ItemArgument.item())  // ← changed
                         .executes(ctx -> giveBag(
                             ctx,
-                            ResourceLocationArgument.getId(ctx, "item").toString(),
+                            BuiltInRegistries.ITEM.getKey(
+                                ItemArgument.getItem(ctx, "item").getItem()  // ← changed
+                            ),
                             1
                         ))
                         .then(
                             Commands.argument("count", IntegerArgumentType.integer(1, 64))
                                 .executes(ctx -> giveBag(
                                     ctx,
-                                    ResourceLocationArgument.getId(ctx, "item").toString(),
+                                    BuiltInRegistries.ITEM.getKey(
+                                        ItemArgument.getItem(ctx, "item").getItem()  // ← changed
+                                    ),
                                     IntegerArgumentType.getInteger(ctx, "count")
                                 ))
                         )
@@ -39,21 +44,13 @@ public class BagCommand {
 
     private static int giveBag(
             CommandContext<CommandSourceStack> ctx,
-            String itemName,
+            ResourceLocation itemId,   // ← now a ResourceLocation directly
             int count) throws CommandSyntaxException {
 
         CommandSourceStack source = ctx.getSource();
         ServerPlayer player = source.getPlayerOrException();
 
-        // Validate item exists
-        ResourceLocation itemId = ResourceLocation.parse(itemName);
-
-        if (!BuiltInRegistries.ITEM.containsKey(itemId)) {
-            source.sendFailure(Component.literal(
-                "Unknown item: " + itemName
-            ));
-            return 0;
-        }
+        // No need to validate the item exists — ItemArgument already does that!
 
         // Check addictives mod baggie exists
         ResourceLocation baggieId = ResourceLocation.parse("addictives:baggie");
@@ -65,7 +62,8 @@ public class BagCommand {
             return 0;
         }
 
-        // EXACT command syntax that already works manually
+        String itemName = itemId.toString();
+
         String command = String.format(
             "give %s addictives:baggie[addictives:baggiecontent=[{item:{id:\"%s\",count:%d},slot:0}]] 1",
             player.getName().getString(),
@@ -75,7 +73,6 @@ public class BagCommand {
 
         AnyBaggies.LOGGER.info("Running command: /{}", command);
 
-        // Execute as server console/operator
         source.getServer()
             .getCommands()
             .performPrefixedCommand(
@@ -83,7 +80,6 @@ public class BagCommand {
                 command
             );
 
-        // performPrefixedCommand returns void, so assume success if no exception
         int result = 1;
 
         if (result > 0) {
