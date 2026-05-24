@@ -76,12 +76,15 @@ public class BagCommand {
         AnyBaggies.LOGGER.info("Running command: /{}", command);
 
         // Execute as server console/operator
-        int result = source.getServer()
+        source.getServer()
             .getCommands()
             .performPrefixedCommand(
                 source.getServer().createCommandSourceStack(),
                 command
             );
+
+        // performPrefixedCommand returns void, so assume success if no exception
+        int result = 1;
 
         if (result > 0) {
             source.sendSuccess(() -> Component.literal(
