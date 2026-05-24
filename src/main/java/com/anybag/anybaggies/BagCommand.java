@@ -8,16 +8,10 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.ResourceLocationArgument;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.CustomData;
 
 public class BagCommand {
 
@@ -51,74 +45,55 @@ public class BagCommand {
         CommandSourceStack source = ctx.getSource();
         ServerPlayer player = source.getPlayerOrException();
 
-        // ── 1. Validate the resource location ──────────────────────────────
-        ResourceLocation itemId;
-        try {
-            itemId = ResourceLocation.parse(itemName);
-        } catch (Exception e) {
-            source.sendFailure(Component.literal(
-                "§cInvalid item name: §e" + itemName +
-                "§c. Expected format: §enamespace:item §c(e.g. §eminecraft:apple§c)"
-            ));
-            return 0;
-        }
+        // Validate item exists
+        ResourceLocation itemId = ResourceLocation.parse(itemName);
 
         if (!BuiltInRegistries.ITEM.containsKey(itemId)) {
             source.sendFailure(Component.literal(
-                "§cUnknown item: §e" + itemName +
-                "§c. Make sure the mod is installed and the name is spelled correctly."
+                "Unknown item: " + itemName
             ));
             return 0;
         }
 
-        // ── 2. Make sure the Addictives mod baggie exists ──────────────────
-        ResourceLocation baggieRl = ResourceLocation.parse("addictives:baggie");
-        if (!BuiltInRegistries.ITEM.containsKey(baggieRl)) {
+        // Check addictives mod baggie exists
+        ResourceLocation baggieId = ResourceLocation.parse("addictives:baggie");
+
+        if (!BuiltInRegistries.ITEM.containsKey(baggieId)) {
             source.sendFailure(Component.literal(
-                "§cThe §eAddictives §cmod does not appear to be loaded. " +
-                "Please install it alongside AnyBaggies."
+                "Addictives mod is not loaded!"
             ));
             return 0;
         }
 
-        // ── 3. Build the ItemStack directly ────────────────────────────────
-        Item baggieItem = BuiltInRegistries.ITEM.get(baggieRl);
-        ItemStack baggie = new ItemStack(baggieItem, 1);
+        // EXACT command syntax that already works manually
+        String command = String.format(
+            "give %s addictives:baggie[addictives:baggiecontent=[{item:{id:\"%s\",count:%d},slot:0}]] 1",
+            player.getName().getString(),
+            itemName,
+            count
+        );
 
-        // Build the baggiecontent NBT structure
-        // [{item:{id:"minecraft:apple",count:1},slot:0}]
-        CompoundTag itemCompound = new CompoundTag();
-        itemCompound.putString("id", itemName);
-        itemCompound.putInt("count", count);
+        AnyBaggies.LOGGER.info("Running command: /{}", command);
 
-        CompoundTag slotCompound = new CompoundTag();
-        slotCompound.put("item", itemCompound);
-        slotCompound.putInt("slot", 0);
+        // Execute as server console/operator
+        int result = source.getServer()
+            .getCommands()
+            .performPrefixedCommand(
+                source.getServer().createCommandSourceStack(),
+                command
+            );
 
-        ListTag contentList = new ListTag();
-        contentList.add(slotCompound);
-
-        CompoundTag fullTag = new CompoundTag();
-        fullTag.put("addictives:baggiecontent", contentList);
-
-        baggie.set(DataComponents.CUSTOM_DATA, CustomData.of(fullTag));
-
-        // ── 4. Hand the baggie to the player ──────────────────────────────
-        boolean inserted = player.getInventory().add(baggie);
-        if (!inserted) {
-            player.drop(baggie, false);
+        if (result > 0) {
             source.sendSuccess(() -> Component.literal(
-                "§aInventory full - dropped a baggie containing §e" +
-                count + "x " + itemName + " §anear you."
+                "§aGiven baggie with §e" +
+                count + "x " + itemName
             ), false);
         } else {
-            source.sendSuccess(() -> Component.literal(
-                "§aGiven a baggie containing §e" +
-                count + "x " + itemName + " §ato §e" +
-                player.getName().getString() + "§a."
-            ), true);
+            source.sendFailure(Component.literal(
+                "§cFailed to create baggie."
+            ));
         }
 
-        return 1;
+        return result;
     }
 }
