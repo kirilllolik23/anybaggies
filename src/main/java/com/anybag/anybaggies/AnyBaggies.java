@@ -101,7 +101,7 @@ public class AnyBaggies {
      */
     @SubscribeEvent
     public void onRegisterCommands(RegisterCommandsEvent event) {
-        BagCommand.register(event.getDispatcher());
+        BagCommand.register(event.getDispatcher(), event.getBuildContext());
         LOGGER.info("AnyBaggies: /bag command registered.");
     }
     // ──────────────────────────────────────────────────────────────────────
