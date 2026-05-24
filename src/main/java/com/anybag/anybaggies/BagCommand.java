@@ -2,14 +2,12 @@ package com.anybag.anybaggies;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import com.mojang.brigadier.suggestion.Suggestions;
-import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -21,45 +19,28 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 
-import java.util.concurrent.CompletableFuture;
-
 public class BagCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(
             Commands.literal("bag")
                 .then(
-                    Commands.argument("item", StringArgumentType.word())
-                        .suggests(BagCommand::suggestItems)
-                        .executes(ctx ->
-                            giveBag(ctx, StringArgumentType.getString(ctx, "item"), 1)
-                        )
+                    Commands.argument("item", ResourceLocationArgument.id())
+                        .executes(ctx -> giveBag(
+                            ctx,
+                            ResourceLocationArgument.getId(ctx, "item").toString(),
+                            1
+                        ))
                         .then(
                             Commands.argument("count", IntegerArgumentType.integer(1, 64))
                                 .executes(ctx -> giveBag(
                                     ctx,
-                                    StringArgumentType.getString(ctx, "item"),
+                                    ResourceLocationArgument.getId(ctx, "item").toString(),
                                     IntegerArgumentType.getInteger(ctx, "count")
                                 ))
                         )
                 )
         );
-    }
-
-    private static CompletableFuture<Suggestions> suggestItems(
-            CommandContext<CommandSourceStack> ctx,
-            SuggestionsBuilder builder) {
-
-        String remaining = builder.getRemaining().toLowerCase();
-
-        BuiltInRegistries.ITEM.keySet().forEach(rl -> {
-            String id = rl.toString();
-            if (id.startsWith(remaining) || id.contains(remaining)) {
-                builder.suggest(id);
-            }
-        });
-
-        return builder.buildFuture();
     }
 
     private static int giveBag(
@@ -123,8 +104,6 @@ public class BagCommand {
         baggie.set(DataComponents.CUSTOM_DATA, CustomData.of(fullTag));
 
         // ── 4. Hand the baggie to the player ──────────────────────────────
-        String playerName = player.getName().getString();
-
         boolean inserted = player.getInventory().add(baggie);
         if (!inserted) {
             player.drop(baggie, false);
@@ -136,7 +115,7 @@ public class BagCommand {
             source.sendSuccess(() -> Component.literal(
                 "§aGiven a baggie containing §e" +
                 count + "x " + itemName + " §ato §e" +
-                playerName + "§a."
+                player.getName().getString() + "§a."
             ), true);
         }
 
