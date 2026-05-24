@@ -1,0 +1,13 @@
+{
+  "itemGroup.anybaggies": "Example Mod Tab",
+  "block.anybaggies.example_block": "Example Block",
+  "item.anybaggies.example_item": "Example Item",
+
+  "anybaggies.configuration.title": "Any Baggies Configs",
+  "anybaggies.configuration.section.anybaggies.common.toml": "Any Baggies Configs",
+  "anybaggies.configuration.section.anybaggies.common.toml.title": "Any Baggies Configs",
+  "anybaggies.configuration.items": "Item List",
+  "anybaggies.configuration.logDirtBlock": "Log Dirt Block",
+  "anybaggies.configuration.magicNumberIntroduction": "Magic Number Text",
+  "anybaggies.configuration.magicNumber": "Magic Number"
+}
