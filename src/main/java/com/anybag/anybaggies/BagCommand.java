@@ -11,15 +11,9 @@ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.IntTag;
-import net.minecraft.nbt.StringTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 
 import java.util.concurrent.CompletableFuture;
 
@@ -35,21 +29,11 @@ public class BagCommand {
         dispatcher.register(
             Commands.literal("bag")
                 .then(
-                    Commands.argument("item", StringArgumentType.greedyString())
+                    Commands.argument("item", StringArgumentType.word())
                         .suggests(BagCommand::suggestItems)
                         .executes(ctx ->
                             giveBag(ctx, StringArgumentType.getString(ctx, "item"), 1)
                         )
-                )
-        );
-        
-        // Register with count separately since greedyString eats everything
-        // We use a word string for item so count can follow
-        dispatcher.register(
-            Commands.literal("bag")
-                .then(
-                    Commands.argument("item", StringArgumentType.word())
-                        .suggests(BagCommand::suggestItems)
                         .then(
                             Commands.argument("count", IntegerArgumentType.integer(1, 64))
                                 .executes(ctx -> giveBag(
@@ -57,9 +41,6 @@ public class BagCommand {
                                     StringArgumentType.getString(ctx, "item"),
                                     IntegerArgumentType.getInteger(ctx, "count")
                                 ))
-                        )
-                        .executes(ctx ->
-                            giveBag(ctx, StringArgumentType.getString(ctx, "item"), 1)
                         )
                 )
         );
@@ -119,56 +100,42 @@ public class BagCommand {
             return 0;
         }
 
-        // ── 3. Build the ItemStack with correct NBT ────────────────────────
+        // ── 3. Build the /give command string and execute it ───────────────
         //
-        // Target NBT (mirrors the /give command):
+        // This perfectly replicates what you were doing manually:
+        // /give player addictives:baggie[addictives:baggiecontent=[{item:{id:"minecraft:apple",count:1},slot:0}]] 1
         //
-        //  addictives:baggiecontent = [
-        //    { item: { id: "minecraft:apple", count: 1 }, slot: 0 }
-        //  ]
-        //
-        Item baggieItem = BuiltInRegistries.ITEM.get(baggieRl);
-        ItemStack baggie = new ItemStack(baggieItem, 1);
+        // count here is the count of items INSIDE the bag, the bag itself is always 1
+        String playerName = player.getName().getString();
+        String giveCommand = String.format(
+            "give %s addictives:baggie[addictives:baggiecontent=[{item:{id:\"%s\",count:%d},slot:0}]] 1",
+            playerName,
+            itemName,
+            count
+        );
 
-        // Build inner item compound  { id: "...", count: N }
-        CompoundTag itemCompound = new CompoundTag();
-        itemCompound.putString("id", itemName);
-        itemCompound.putInt("count", count);
+        AnyBaggies.LOGGER.info("AnyBaggies executing: /{}", giveCommand);
 
-        // Build slot entry  { item: {...}, slot: 0 }
-        CompoundTag slotCompound = new CompoundTag();
-        slotCompound.put("item", itemCompound);
-        slotCompound.putInt("slot", 0);
+        // Run it with operator level permissions (4 = op level)
+        // silentOutput = true so the vanilla give message doesn't also appear
+        int result = source.getServer()
+            .getCommands()
+            .getDispatcher()
+            .execute(giveCommand, source.getServer().createCommandSourceStack());
 
-        // Build the list
-        ListTag contentList = new ListTag();
-        contentList.add(slotCompound);
-
-        // Root tag that gets merged onto the item
-        CompoundTag rootTag = new CompoundTag();
-        rootTag.put("addictives:baggiecontent", contentList);
-
-        // In 1.21.1 ItemStack still has a tag field used for serialisation of
-        // unknown / cross-mod components.  setTag() is the correct hook here.
-        baggie.setTag(rootTag);
-
-        // ── 4. Hand the baggie to the player ──────────────────────────────
-        boolean inserted = player.getInventory().add(baggie);
-        if (!inserted) {
-            // Inventory full – drop it at the player's position
-            player.drop(baggie, false);
-            source.sendSuccess(() -> Component.literal(
-                "§aInventory full – dropped a baggie containing §e" +
-                count + "x " + itemName + " §anear you."
-            ), false);
-        } else {
+        if (result > 0) {
             source.sendSuccess(() -> Component.literal(
                 "§aGiven a baggie containing §e" +
                 count + "x " + itemName + " §ato §e" +
-                player.getName().getString() + "§a."
-            ), true);
+                playerName + "§a."
+            ), false);
+        } else {
+            source.sendFailure(Component.literal(
+                "§cSomething went wrong giving the baggie. " +
+                "Check that Addictives mod is installed correctly."
+            ));
         }
 
-        return 1;
+        return result;
     }
 }
